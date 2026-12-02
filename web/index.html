@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>md-clean-factual · 教材 Markdown 清洗与图书标签</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-bar">
+      <h1 data-i18n="app_heading">📚 md-clean-factual</h1>
+      <div class="lang-box">
+        <label for="lang-select" data-i18n="lang_label">语言</label>
+        <select id="lang-select" class="browser-select">
+          <option value="zh">中文</option>
+          <option value="en">English</option>
+        </select>
+      </div>
+    </div>
+    <p class="subtitle" data-i18n="subtitle">教材 / 专著 / 科学图书 Markdown 清洗与图书标签生成：保留章节、公式、定义、表格、图注、参考文献，移除 MinerU 提取伪影与出版包装</p>
+  </header>
+
+  <main class="container">
+    <!-- A. 输入 -->
+    <section class="card">
+      <h2><span class="sec-badge">A</span><span data-i18n="input_title">输入文件</span></h2>
+      <div class="field">
+        <span data-i18n="input_label">Markdown 文件（单文件处理）</span>
+        <div class="input-row">
+          <input type="text" id="input-path" data-i18n-placeholder="input_placeholder" placeholder="/path/to/Physics of Climate.md" />
+          <button id="pick-file-btn" class="secondary" type="button" data-i18n="pick_file">浏览文件夹…</button>
+          <button id="native-file-btn" class="secondary" type="button" data-i18n="native_file">浏览器选择文件…</button>
+          <button id="validate-file-btn" class="secondary" type="button" data-i18n="validate_file">校验</button>
+          <input type="file" id="native-file" accept=".md,.markdown,text/markdown" class="hidden" />
+        </div>
+      </div>
+      <div id="file-info" class="info-box" data-i18n="no_file_selected">未选择文件</div>
+      <p class="hint" data-i18n="input_hint">支持单个 .md / .markdown 文件。目录模式（期刊 / 卷 / 批量扫描）已完全移除；一次处理一本书。</p>
+    </section>
+
+    <!-- B. 输出 -->
+    <section class="card">
+      <h2><span class="sec-badge">B</span><span data-i18n="output_title">输出目录</span></h2>
+      <div class="field">
+        <span data-i18n="output_label">输出目录（独立于输入文件位置）</span>
+        <div class="input-row">
+          <input type="text" id="output-dir" data-i18n-placeholder="output_placeholder" placeholder="留空 = 输入文件所在目录" />
+          <button id="pick-dir-btn" class="secondary" type="button" data-i18n="pick_dir">浏览文件夹…</button>
+          <button id="use-input-dir-btn" class="secondary" type="button" data-i18n="use_input_dir">使用输入目录</button>
+        </div>
+      </div>
+      <div id="output-status" class="info-box" data-i18n="output_status_default">输出目录将默认为输入文件所在目录</div>
+      <label class="checkbox-field" style="margin-top: 10px">
+        <input type="checkbox" id="overwrite" />
+        <span data-i18n="overwrite_label">覆盖已存在的输出文件（默认不覆盖）</span>
+      </label>
+      <div class="naming-box">
+        <div class="field-label" data-i18n="naming_label">输出命名预览</div>
+        <pre id="naming-preview" class="naming-preview">—</pre>
+      </div>
+    </section>
+
+    <!-- C. 清洗选项 -->
+    <section class="card">
+      <h2><span class="sec-badge">C</span><span data-i18n="clean_title">清洗选项（教材 / 专著适配）</span></h2>
+
+      <h3 class="group-title" data-i18n="group_front">1. 前置 / 后置内容</h3>
+      <div class="check-grid">
+        <label class="checkbox-field"><input type="checkbox" id="opt-removeTableOfContents" /><span data-i18n="opt_removeTableOfContents">移除目录（目录用于恢复章编号，不进入正文）</span></label>
+        <label class="checkbox-field"><input type="checkbox" id="opt-removeCopyright" /><span data-i18n="opt_removeCopyright">移除版权页 / 出版信息行</span></label>
+        <label class="checkbox-field"><input type="checkbox" id="opt-removeIndexes" /><span data-i18n="opt_removeIndexes">移除 Name Index / Subject Index</span></label>
+        <label class="checkbox-field"><input type="checkbox" id="opt-removeBackCover" /><span data-i18n="opt_removeBackCover">移除封底简介 / 作者简介</span></label>
+        <label class="checkbox-field"><input type="checkbox" id="opt-keepPreface" /><span data-i18n="opt_keepPreface">保留 Preface / Foreword（科学背景）</span></label>
+        <label class="checkbox-field"><input type="checkbox" id="opt-keepNomenclature" /><span data-i18n="opt_keepNomenclature">保留 List of Symbols / Nomenclature / Glossary</span></label>
+        <label class="checkbox-field"><input type="checkbox" id="opt-removeAuthorInfo" /><span data-i18n="opt_removeAuthorInfo">移除书名页作者 / 单位 / 邮箱 / 出版行</span></label>
+        <label class="checkbox-field"><input type="checkbox" id="opt-removeAcknowledgments" /><span data-i18n="opt_removeAcknowledgments">移除致谢章节</span></label>
+        <label class="checkbox-field"><input type="checkbox" id="opt-removeDataAvailability" /><span data-i18n="opt_removeDataAvailability">移除数据可用性声明（教材中少见）</span></label>
+      </div>
+
+      <h3 class="group-title" data-i18n="group_structure">2. 文档结构</h3>
+      <div class="check-grid">
+        <label class="checkbox-field"><input type="checkbox" id="opt-normalizeHeadings" /><span data-i18n="opt_normalizeHeadings">规范化章节层级（章 H2 / 节 H3 / 小节 H4，修正 MinerU 拍平）</span></label>
+        <label class="checkbox-field"><input type="checkbox" id="opt-restoreChapterNumbers" /><span data-i18n="opt_restoreChapterNumbers">按本书目录恢复丢失的章编号（不新造标题）</span></label>
+        <label class="checkbox-field"><input type="checkbox" id="opt-insertMissingChapterHeadings" /><span data-i18n="opt_insertMissingChapterHeadings">补回完全丢失的章标题（标题与编号取自本书目录）</span></label>
+        <label class="checkbox-field"><input type="checkbox" id="opt-dedupeRepeatedBlocks" /><span data-i18n="opt_dedupeRepeatedBlocks">去除 MinerU 跨页重复段落（仅完全相同的长段落）</span></label>
+      </div>
+
+      <h3 class="group-title" data-i18n="group_figures">3. 图表</h3>
+      <div class="check-grid">
+        <label class="checkbox-field"><input type="checkbox" id="opt-removeImages" /><span data-i18n="opt_removeImages">移除图片行与 MinerU &lt;details&gt; OCR / flowchart 块</span></label>
+        <label class="checkbox-field"><input type="checkbox" id="opt-keepFigureCaptions" /><span data-i18n="opt_keepFigureCaptions">保留图注（Figure 1.1 / FIGURE 2.3 …，默认开启）</span></label>
+        <label class="checkbox-field"><input type="checkbox" id="opt-removeTables" /><span data-i18n="opt_removeTables">移除表格（默认关闭：保留数值数据）</span></label>
+        <label class="checkbox-field"><input type="checkbox" id="opt-removeFigureRefs" /><span data-i18n="opt_removeFigureRefs">移除文中图表引用（默认关闭）</span></label>
+        <label class="checkbox-field"><input type="checkbox" id="opt-keepCaptions" /><span data-i18n="opt_keepCaptions">图注 / 表注集中文末（可选；默认关闭）</span></label>
+      </div>
+
+      <h3 class="group-title" data-i18n="group_equations">4. 公式</h3>
+      <div class="notice" data-i18n-html="equations_notice"><strong>公式始终保留：</strong>行内 / 行间 LaTeX、<code>\tag{2.2}</code> 编号与公式引用不做删除或重排；所有行内改写都会先屏蔽数学片段，避免破坏公式。预览页用 KaTeX 渲染。</div>
+
+      <h3 class="group-title" data-i18n="group_refs">5. 参考文献与引用</h3>
+      <div class="settings-grid">
+        <label class="field">
+          <span data-i18n="reference_mode_label">参考文献策略</span>
+          <select id="ref-mode" class="browser-select">
+            <option value="preserve" data-i18n="ref_mode_preserve">保留全部（默认；分章保留，不合并）</option>
+            <option value="remove" data-i18n="ref_mode_remove">移除参考文献章节</option>
+            <option value="normalize" data-i18n="ref_mode_normalize">原位规范化（不移动 / 不合并章末书目）</option>
+          </select>
+        </label>
+        <label class="checkbox-field" style="align-self: center; margin-top: 18px"><input type="checkbox" id="opt-removeInTextCitations" /><span data-i18n="opt_removeInTextCitations">移除文中引用（默认关闭；保留作者-年份信息）</span></label>
+      </div>
+      <p class="hint" data-i18n-html="ref_hint">默认保留参考文献与文中引用。规范化模式会把每条书目原位改写为统一格式，并按章作用域把文中引用标为 <code>&lt;span cite="ref-N"&gt;</code>；无法解析的引用原样保留。</p>
+
+      <h3 class="group-title" data-i18n="group_artifacts">6. 出版 / 提取伪影</h3>
+      <div class="check-grid">
+        <label class="checkbox-field"><input type="checkbox" id="opt-removeWatermarks" /><span data-i18n="opt_removeWatermarks">移除 DRAFT / PROOF / 页码等水印行</span></label>
+        <label class="checkbox-field"><input type="checkbox" id="opt-removePublisherJunk" /><span data-i18n="opt_removePublisherJunk">移除 DOI / ISSN / 收稿日期 / 版权页脚等出版杂项</span></label>
+      </div>
+    </section>
+
+    <!-- D. 元数据与标签 -->
+    <section class="card">
+      <h2><span class="sec-badge">D</span><span data-i18n="tags_title">图书元数据与标签文件</span></h2>
+      <div class="check-grid">
+        <label class="checkbox-field"><input type="checkbox" id="tags-enabled" /><span data-i18n="tags_enabled">生成标签文件（JSON）</span></label>
+        <label class="checkbox-field"><input type="checkbox" id="tags-only" /><span data-i18n="tags_only">仅生成标签文件（跳过 md 清洗结果与预览）</span></label>
+      </div>
+      <p class="hint" data-i18n="tags_only_note">仅标签模式仍会在内存中执行确定性清洗以提取章节与统计，但不写出 processed.md / preview.html。</p>
+
+      <h3 class="field-label" data-i18n="tags_fields_label">输出字段（仅写入勾选字段；未找到的字段留空并标注 not_found）</h3>
+      <div class="check-grid" id="tag-fields">
+        <label class="checkbox-field"><input type="checkbox" data-field="document_type" /><span data-i18n="field_document_type">文档类型</span></label>
+        <label class="checkbox-field"><input type="checkbox" data-field="title" /><span data-i18n="field_title">书名</span></label>
+        <label class="checkbox-field"><input type="checkbox" data-field="subtitle" /><span data-i18n="field_subtitle">副题名</span></label>
+        <label class="checkbox-field"><input type="checkbox" data-field="authors" /><span data-i18n="field_authors">作者</span></label>
+        <label class="checkbox-field"><input type="checkbox" data-field="editors" /><span data-i18n="field_editors">编者</span></label>
+        <label class="checkbox-field"><input type="checkbox" data-field="edition" /><span data-i18n="field_edition">版次</span></label>
+        <label class="checkbox-field"><input type="checkbox" data-field="publication_year" /><span data-i18n="field_publication_year">出版年</span></label>
+        <label class="checkbox-field"><input type="checkbox" data-field="publication_date" /><span data-i18n="field_publication_date">出版日期</span></label>
+        <label class="checkbox-field"><input type="checkbox" data-field="publisher" /><span data-i18n="field_publisher">出版社</span></label>
+        <label class="checkbox-field"><input type="checkbox" data-field="place_of_publication" /><span data-i18n="field_place">出版地</span></label>
+        <label class="checkbox-field"><input type="checkbox" data-field="isbn" /><span data-i18n="field_isbn">ISBN</span></label>
+        <label class="checkbox-field"><input type="checkbox" data-field="doi" /><span data-i18n="field_doi">DOI</span></label>
+        <label class="checkbox-field"><input type="checkbox" data-field="url" /><span data-i18n="field_url">链接</span></label>
+        <label class="checkbox-field"><input type="checkbox" data-field="language" /><span data-i18n="field_language">语言</span></label>
+        <label class="checkbox-field"><input type="checkbox" data-field="total_pages" /><span data-i18n="field_total_pages">总页数</span></label>
+        <label class="checkbox-field"><input type="checkbox" data-field="chapters" /><span data-i18n="field_chapters">章节清单（确定性）</span></label>
+        <label class="checkbox-field"><input type="checkbox" data-field="keywords" /><span data-i18n="field_keywords">关键词（LLM）</span></label>
+        <label class="checkbox-field"><input type="checkbox" data-field="subject" /><span data-i18n="field_subject">主题（LLM）</span></label>
+        <label class="checkbox-field"><input type="checkbox" data-field="statistics" /><span data-i18n="field_statistics">处理统计</span></label>
+      </div>
+
+      <div class="settings-grid" style="margin-top: 10px">
+        <label class="field">
+          <span data-i18n="keyword_count">关键词条数</span>
+          <input type="text" id="keyword-count" inputmode="numeric" style="width: 110px" />
+        </label>
+        <label class="checkbox-field" style="align-self: center; margin-top: 18px"><input type="checkbox" id="use-crossref" /><span data-i18n="use_crossref">联网核对 Crossref（仅采用图书类型且题名匹配的记录）</span></label>
+        <label class="checkbox-field" style="align-self: center; margin-top: 18px"><input type="checkbox" id="use-llm-doctype" /><span data-i18n="use_llm_doctype">规则无法分类时用 LLM 兜底判定类型</span></label>
+        <label class="checkbox-field" style="align-self: center; margin-top: 18px"><input type="checkbox" id="use-llm-biblio" /><span data-i18n="use_llm_biblio">用 LLM 从版权页兜底书目字段（标记未验证）</span></label>
+      </div>
+
+      <div class="download-bar">
+        <button id="metadata-preview-btn" class="secondary" type="button" data-i18n="metadata_preview_btn">提取元数据预览（确定性，不联网）</button>
+      </div>
+      <p class="hint" data-i18n="metadata_preview_hint">预览只做本地解析：书名、作者、版次、ISBN、出版社、年份、章节清单与文档类型。查不到的字段保持空值，不编造。</p>
+      <pre id="metadata-preview" class="command-preview hidden"></pre>
+    </section>
+
+    <!-- E. LLM 设置 -->
+    <section class="card">
+      <h2><span class="sec-badge">E</span><span data-i18n="llm_title">LLM 设置与提示词管理</span></h2>
+      <div class="settings-grid">
+        <label class="field">
+          <span data-i18n="llm_provider">供应商（选中后自动填接口地址）</span>
+          <select id="llm-provider" class="browser-select"></select>
+        </label>
+        <label class="field">
+          <span data-i18n="llm_endpoint">接口地址（OpenAI 兼容；http://host:port 或 …/v1）</span>
+          <input type="text" id="llm-endpoint" placeholder="http://127.0.0.1:8080/v1" style="width: 320px" />
+        </label>
+        <label class="field">
+          <span data-i18n="llm_key">API Key（本地模型可留空）</span>
+          <input type="text" id="llm-api-key" placeholder="sk-…" style="width: 240px" />
+        </label>
+        <label class="field">
+          <span data-i18n="llm_model">模型 ID（扫描后选择，或手填）</span>
+          <div class="input-row">
+            <input type="text" id="llm-model-id" placeholder="deepseek-chat / qwen3:8b" style="width: 260px" />
+            <button id="scan-models-btn" class="secondary mini" type="button" data-i18n="scan_models">扫描模型</button>
+          </div>
+        </label>
+        <label class="field">
+          <span data-i18n="llm_reasoning">思考等级（扫描后选择；空 = 模型默认）</span>
+          <div class="input-row">
+            <select id="llm-reasoning" class="browser-select" style="width: 250px"></select>
+            <button id="scan-reasoning-btn" class="secondary mini" type="button" data-i18n="scan_reasoning">扫描思考等级</button>
+          </div>
+        </label>
+        <label class="field">
+          <span data-i18n="llm_temperature">温度</span>
+          <input type="text" id="llm-temperature" style="width: 80px" />
+        </label>
+        <label class="field">
+          <span data-i18n="llm_max_tokens">最大输出 tokens</span>
+          <input type="text" id="llm-max-tokens" style="width: 110px" />
+        </label>
+        <label class="field">
+          <span data-i18n="llm_timeout">请求超时（毫秒）</span>
+          <input type="text" id="llm-timeout" style="width: 120px" />
+        </label>
+        <div class="field">
+          <span>&nbsp;</span>
+          <button id="test-model-btn" class="secondary" type="button" data-i18n="test_model">测试连接</button>
+        </div>
+      </div>
+      <div id="llm-test-out" class="summary" style="margin-top: 8px"></div>
+
+      <h3 class="field-label" data-i18n="llm_tasks_label">启用的 LLM 任务（确定性清洗不依赖 LLM）</h3>
+      <div class="check-grid">
+        <label class="checkbox-field"><input type="checkbox" id="task-keywords" /><span data-i18n="task_keywords">关键词提取</span></label>
+        <label class="checkbox-field"><input type="checkbox" id="task-doctype" /><span data-i18n="task_doctype">文档类型兜底</span></label>
+        <label class="checkbox-field"><input type="checkbox" id="task-subject" /><span data-i18n="task_subject">主题识别</span></label>
+        <label class="checkbox-field"><input type="checkbox" id="task-biblio" /><span data-i18n="task_biblio">书目字段兜底</span></label>
+      </div>
+
+      <h3 class="group-title" data-i18n="prompts_title">提示词模板（英文默认；可编辑 / 预览 / 恢复默认）</h3>
+      <div class="settings-grid">
+        <label class="field">
+          <span data-i18n="prompt_task">任务</span>
+          <select id="prompt-task" class="browser-select"></select>
+        </label>
+        <div class="field" style="flex: 1; min-width: 280px">
+          <span id="prompt-validation" class="summary"></span>
+        </div>
+      </div>
+      <p id="prompt-placeholders" class="hint"></p>
+      <label class="field" style="margin-top: 8px">
+        <span data-i18n="prompt_system">System 提示词</span>
+        <textarea id="prompt-system" rows="5" spellcheck="false"></textarea>
+      </label>
+      <label class="field" style="margin-top: 8px">
+        <span data-i18n="prompt_user">User 提示词（占位符用单大括号，如 {title}）</span>
+        <textarea id="prompt-user" rows="12" spellcheck="false"></textarea>
+      </label>
+      <div class="download-bar">
+        <button id="prompt-preview-btn" class="secondary" type="button" data-i18n="prompt_preview_btn">预览实际提示词（用当前文档替换占位符）</button>
+        <button id="prompt-reset-btn" class="secondary" type="button" data-i18n="prompt_reset">恢复本任务默认提示词</button>
+      </div>
+      <p class="hint" data-i18n="prompt_hint">预览展示占位符替换后的最终 system / user 提示词，不是模板本身；处理时发送的也是同一份填充结果。</p>
+      <pre id="prompt-preview-out" class="command-preview hidden"></pre>
+    </section>
+
+    <!-- F. 处理 -->
+    <section class="card">
+      <h2><span class="sec-badge">F</span><span data-i18n="process_title">预览与处理</span></h2>
+      <div class="download-bar">
+        <button id="preview-btn" class="secondary" type="button" data-i18n="preview_btn">预览清洗效果</button>
+        <button id="start-btn" class="primary" type="button" data-i18n="start_btn">开始处理</button>
+        <button id="clear-log-btn" class="secondary" type="button" data-i18n="clear_log">清空日志</button>
+      </div>
+      <div class="progress-wrap">
+        <div class="progress-track"><div id="progress-bar" class="progress-bar" style="width: 0%"></div></div>
+        <span id="progress-label" class="summary"></span>
+      </div>
+      <div id="result-box" class="result-box hidden"></div>
+      <pre id="preview-output" class="command-preview hidden"></pre>
+      <ul id="process-log" class="process-log"></ul>
+    </section>
+  </main>
+
+  <!-- 目录 / 文件浏览弹窗 -->
+  <div id="pick-modal" class="pick-modal hidden">
+    <div class="pick-dialog">
+      <div class="pick-head">
+        <strong id="pick-title">选择文件</strong>
+        <button id="pick-up-btn" class="secondary mini" type="button">↑</button>
+        <input type="text" id="pick-path" placeholder="/" />
+        <button id="pick-go-btn" class="secondary mini" type="button" data-i18n="pick_go">前往</button>
+        <button id="pick-choose-btn" class="primary mini hidden" type="button" data-i18n="pick_choose">选择当前目录</button>
+        <button id="pick-close-btn" class="secondary mini" type="button" data-i18n="pick_close">关闭</button>
+      </div>
+      <ul id="pick-list" class="pick-list"></ul>
+      <p id="pick-hint" class="hint"></p>
+    </div>
+  </div>
+
+  <footer class="app-footer">
+    <p data-i18n="footer">md-clean-factual：面向事实型科学 QA 语料的上游清洗工具；优先保留科学信息，其次才是“干净”。单文件处理，无批量 / 目录模式。</p>
+  </footer>
+
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

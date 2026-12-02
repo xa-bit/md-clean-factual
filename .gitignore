@@ -1,0 +1,7 @@
+node_modules/
+server/state.json
+server/inbox/
+output/
+*.log
+.DS_Store
+scripts/selftest-real-output.md

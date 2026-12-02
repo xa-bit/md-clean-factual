@@ -1,0 +1,11 @@
+{
+  "name": "md-clean-factual",
+  "version": "1.0.0",
+  "description": "Textbook and scientific-book Markdown cleaner and book metadata/tag generator: removes MinerU extraction artifacts and publisher packaging while preserving chapters, equations, definitions, tables, captions and references for factual QA corpus generation.",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node scripts/selftest.js"
+  },
+  "license": "MIT"
+}
