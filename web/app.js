@@ -132,6 +132,7 @@ function collectOptions() {
     if (el && el.type === "checkbox") o[k] = el.checked;
     else if (k === "removeInTextCitations") o[k] = $("opt-removeInTextCitations").checked;
   }
+  o.mode = $("clean-mode").value || "conservative";
   o.referenceMode = $("ref-mode").value;
   o.removeInTextCitations = $("opt-removeInTextCitations").checked;
   return o;
@@ -239,6 +240,8 @@ function applySettings(s) {
     if (k === "removeInTextCitations") el.checked = !!options.removeInTextCitations;
     else el.checked = options[k] !== false;
   }
+  $("clean-mode").value = options.mode || "conservative";
+  updateModeUi();
   $("ref-mode").value = options.referenceMode || "preserve";
   updateRefModeUi();
 
@@ -287,6 +290,17 @@ function setReasoningOptions(saved) {
     sel.appendChild(opt);
     sel.value = saved;
   }
+}
+
+/** 保守模式下，旧版“删除类”选项不参与清洗，置灰并禁用 */
+function updateModeUi() {
+  const legacy = $("clean-mode").value === "legacy";
+  const box = $("legacy-options");
+  if (!box) return;
+  box.classList.toggle("is-disabled", !legacy);
+  box.querySelectorAll("input, select, textarea").forEach((el) => {
+    el.disabled = !legacy;
+  });
 }
 
 function updateRefModeUi() {
@@ -972,6 +986,11 @@ function bindEvents() {
   });
   $("overwrite").addEventListener("change", () => {
     renderOutputStatus();
+    scheduleSave();
+  });
+
+  $("clean-mode").addEventListener("change", () => {
+    updateModeUi();
     scheduleSave();
   });
 

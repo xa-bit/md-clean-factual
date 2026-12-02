@@ -44,6 +44,11 @@ const I18N = {
     output_checking: "检查输出目录…",
 
     clean_title: "清洗选项（教材 / 专著适配）",
+    group_mode: "0. 清洗模式",
+    clean_mode_label: "清洗模式",
+    clean_mode_conservative: "保守格式化（默认：只修排版，不删内容）",
+    clean_mode_legacy: "深度清洗（旧版：移除目录 / 索引 / 图片 / OCR 块）",
+    clean_mode_hint: "保守模式：段落重建、断词修复、标题层级与空白规范化，并输出 <code>-changes.md</code> 变更报告；公式、表格、图注、目录、索引、前置/后置内容全部保留。下面的选项只对“深度清洗”生效。",
     group_front: "1. 前置 / 后置内容",
     group_structure: "2. 文档结构",
     group_figures: "3. 图表",
@@ -251,6 +256,11 @@ const I18N = {
     output_checking: "Checking output directory…",
 
     clean_title: "Cleaning Options (textbook / monograph)",
+    group_mode: "0. Cleaning Mode",
+    clean_mode_label: "Cleaning mode",
+    clean_mode_conservative: "Conservative formatting (default: fix layout only, remove nothing)",
+    clean_mode_legacy: "Deep clean (legacy: removes TOC / index / images / OCR blocks)",
+    clean_mode_hint: "Conservative mode rebuilds paragraphs, repairs line-break hyphenation and normalises heading levels and spacing, and writes a <code>-changes.md</code> report. Equations, tables, captions, TOC, indexes and front/back matter are all preserved. The options below apply only to deep clean.",
     group_front: "1. Front / Back Matter",
     group_structure: "2. Document Structure",
     group_figures: "3. Figures & Tables",

@@ -17,6 +17,8 @@ const fs = require("fs");
 const path = require("path");
 
 const clean = require("../server/clean");
+/** 旧版深度清洗（移除目录/索引/图片等）：显式走 legacy 模式 */
+const legacyClean = (md, opts = {}) => clean.cleanMarkdown(md, { ...opts, mode: "legacy" });
 const structure = require("../server/structure");
 const citations = require("../server/citations");
 const meta = require("../server/meta");
@@ -129,7 +131,7 @@ Linear algebra details.
 `;
 
 console.log("== 合成教材：结构识别与清洗 ==");
-const book = clean.cleanMarkdown(BOOK, {});
+const book = legacyClean(BOOK, {});
 const bt = book.text;
 
 check("题名提取", book.title === "Principles of Atmospheric Science", book.title);
@@ -157,15 +159,15 @@ check("章清单数量", (book.chapters || []).length === 4, JSON.stringify((boo
 check("章清单 start/end section", book.chapters[0].start_section === "1.1" && book.chapters[0].end_section === "1.1", JSON.stringify(book.chapters[0]));
 
 // 单选项
-const noTable = clean.cleanMarkdown(BOOK, { removeTables: true });
+const noTable = legacyClean(BOOK, { removeTables: true });
 check("removeTables: 表格与表注被移除", !noTable.text.includes("| Constant |") && !noTable.text.includes("TABLE • 1.1"));
 check("removeTables: 表注引用也移除", !noTable.text.includes("Table 1.1"));
-const noCap = clean.cleanMarkdown(BOOK, { keepFigureCaptions: false });
+const noCap = legacyClean(BOOK, { keepFigureCaptions: false });
 check("keepFigureCaptions=false: 图注移除", !noCap.text.includes("FIGURE 1.1.") && noCap.stats.captions === 1);
-const noRefs = clean.cleanMarkdown(BOOK, { referenceMode: "remove" });
+const noRefs = legacyClean(BOOK, { referenceMode: "remove" });
 check("referenceMode=remove: 参考文献移除", !noRefs.text.includes("Smith, J., 1990") && !/^#{2,3} References$/m.test(noRefs.text));
 check("referenceMode=remove: 正文引用默认保留", noRefs.text.includes("(Smith, 1990)"));
-const noCite = clean.cleanMarkdown(BOOK, { removeInTextCitations: true });
+const noCite = legacyClean(BOOK, { removeInTextCitations: true });
 check("removeInTextCitations: 括号引用移除", !noCite.text.includes("(Smith, 1990)"));
 check("removeInTextCitations: 参考文献条目保留", noCite.text.includes("Smith, J., 1990"));
 
@@ -197,7 +199,7 @@ Scope text.
 
 Radiation text.
 `;
-const np = clean.cleanMarkdown(NOPAGE_TOC, {});
+const np = legacyClean(NOPAGE_TOC, {});
 check("无页码目录被识别并移除", !np.text.includes("## Contents") && !np.text.includes("1.1 Scope\n2. Radiation"), np.text.slice(0, 200));
 check("无页码目录不吞掉正文首章", /^## 1\. Introduction$/m.test(np.text) && np.text.includes("Text of the introduction."), np.text.slice(0, 220));
 
@@ -244,15 +246,15 @@ Scope text.
 `;
 
 console.log("\n== 前置内容 / 命名法 ==");
-const front = clean.cleanMarkdown(FRONT, {});
+const front = legacyClean(FRONT, {});
 check("Preface 默认保留", front.text.includes("## Preface") && front.text.includes("This book explains the ocean"));
 check("List of Symbols 默认保留", front.text.includes("## List of Symbols") && front.text.includes("| T | temperature |"));
 check("Nomenclature 子标题降为 H3", /^### Example of Nomenclature$/m.test(front.text), front.text.match(/^#{1,4} .*/gm));
 check("章标题补回", /^## 1\. Introduction$/m.test(front.text));
 check("未删除致谢（默认保留）", front.text.includes("We thank the reviewers"));
-const frontNoAck = clean.cleanMarkdown(FRONT, { removeAcknowledgments: true });
+const frontNoAck = legacyClean(FRONT, { removeAcknowledgments: true });
 check("removeAcknowledgments 生效", !frontNoAck.text.includes("We thank the reviewers"));
-const frontNoNom = clean.cleanMarkdown(FRONT, { keepNomenclature: false });
+const frontNoNom = legacyClean(FRONT, { keepNomenclature: false });
 check("keepNomenclature=false 移除命名法", !frontNoNom.text.includes("List of Symbols") && !frontNoNom.text.includes("| T | temperature |"));
 check("keepNomenclature=false 不影响正文", frontNoNom.text.includes("The ocean is a complex system."));
 
@@ -293,10 +295,10 @@ Data were used [1]. See (Doe, 1995).
 `;
 
 console.log("\n== 分章参考文献与规范化 ==");
-const cr = clean.cleanMarkdown(CHAPTER_REFS, {});
+const cr = legacyClean(CHAPTER_REFS, {});
 check("保留两个章末参考文献章节", count(cr.text, /^### References$/gm) === 2, cr.text.match(/^#{1,4} References$/gm));
 check("不同章书目未被合并", cr.text.indexOf("Smith, J., 1990") < cr.text.indexOf("## 2. Data") && cr.text.indexOf("## 2. Data") < cr.text.lastIndexOf("Doe, A., 1995"));
-const crNorm = clean.cleanMarkdown(CHAPTER_REFS, { referenceMode: "normalize" });
+const crNorm = legacyClean(CHAPTER_REFS, { referenceMode: "normalize" });
 check("规范化：两个文末列表仍在原位", count(crNorm.text, /^### References$/gm) === 2);
 check("规范化：按章作用域生成 ref id", crNorm.text.includes('cite="ref-1-1"') && crNorm.text.includes('cite="ref-2-1"'), crNorm.text.match(/cite="[^"]+"/g));
 check("规范化：条目统一格式", crNorm.text.includes('[ref-1-1] Smith J (1990) — "Climate." J. Climate 1, 1-10.'));
@@ -373,7 +375,7 @@ Recent climatic studies have generated a maelstrom of political controversy. Thi
 `;
 
 console.log("\n== MinerU 伪影与跨页重复 ==");
-const art = clean.cleanMarkdown(ARTIFACTS, {});
+const art = legacyClean(ARTIFACTS, {});
 check("图片行移除", !art.text.includes("images/fig1.jpg") && art.stats.images >= 1);
 check("<details> OCR 块移除", !art.text.includes("OCR junk") && art.stats.detailBlocks === 1);
 check("DRAFT 水印移除", !art.text.includes("DRAFT") && art.stats.watermarkLines >= 1);
@@ -394,7 +396,7 @@ Body text that must survive.
 
 <table><tr><td>half a table
 `;
-const mal = clean.cleanMarkdown(MALFORMED, {});
+const mal = legacyClean(MALFORMED, {});
 check("未闭合 <details> 不吞正文", mal.text.includes("Body text that must survive") && mal.text.includes("# Real Chapter"), mal.text);
 check("未闭合 HTML 表格不删除正文", mal.text.includes("half a table") && mal.text.includes("Real Chapter"));
 check("畸形块计数", mal.stats.malformedBlocks >= 2, mal.stats.malformedBlocks);
@@ -441,7 +443,7 @@ Radiation text.
 
 async function metadataTests() {
   console.log("\n== 元数据与 provenance ==");
-  const cleaned = clean.cleanMarkdown(META_BOOK, {});
+  const cleaned = legacyClean(META_BOOK, {});
   const settings = state.sanitizeSettings({
     tags: { useCrossref: false, useLlmDocType: false, useLlmBibliographic: false, fields: { keywords: false } },
   });
@@ -461,7 +463,7 @@ async function metadataTests() {
 
   const noMeta = await meta.buildBookMetadata({
     md: "# A Book Without Imprint\n\nJane Doe\n\n## 1. Introduction\n\nText.\n",
-    cleanResult: clean.cleanMarkdown("# A Book Without Imprint\n\nJane Doe\n\n## 1. Introduction\n\nText.\n", {}),
+    cleanResult: legacyClean("# A Book Without Imprint\n\nJane Doe\n\n## 1. Introduction\n\nText.\n", {}),
     filePath: "/tmp/no-imprint.md",
     settings,
     log: () => {},
@@ -515,7 +517,7 @@ function promptTests() {
   check("模型列表解析（data）", JSON.stringify(llm.parseModelList({ data: [{ id: "a" }, { id: "b" }] })) === '["a","b"]');
   check("模型列表解析（裸数组）", JSON.stringify(llm.parseModelList(["x", "y"])) === '["x","y"]');
   check("prompt 变量含真实书目信息", (() => {
-    const vars = meta.buildPromptVars({ md: META_BOOK, cleanResult: clean.cleanMarkdown(META_BOOK, {}), title: "A Textbook of Climate Physics" }, "keywords", { keywordCount: 6 });
+    const vars = meta.buildPromptVars({ md: META_BOOK, cleanResult: legacyClean(META_BOOK, {}), title: "A Textbook of Climate Physics" }, "keywords", { keywordCount: 6 });
     return vars.title.includes("Textbook") && vars.num === "6" && vars.headings.includes("Introduction");
   })());
   skip("真实 LLM API 调用（关键词 / 类型 / 主题）", "no endpoint or credentials configured in this test run");
@@ -527,12 +529,12 @@ function promptTests() {
 
 function previewTests() {
   console.log("\n== 高亮预览 ==");
-  const ann = clean.annotateMarkdown(BOOK, {});
+  const ann = clean.annotateMarkdown(BOOK, { mode: "legacy" });
   const stripped = ann.text.split(clean.RM_OPEN).join("").split(clean.RM_CLOSE).join("");
   check("标注模式无损（去标记 = 原文）", stripped === BOOK);
   check("标注模式标记配对", ann.text.split(clean.RM_OPEN).length === ann.text.split(clean.RM_CLOSE).length);
   check("目录行被标记删除", ann.text.includes(clean.RM_OPEN + "1. Introduction 1" + clean.RM_CLOSE));
-  const html = preview.renderPreviewHtml({ annotated: ann.text, title: ann.title, stats: ann.stats, sourcePath: "/tmp/book.md" });
+  const html = preview.renderPreviewHtml({ annotated: ann.text, title: ann.title, stats: ann.stats, sourcePath: "/tmp/book.md", mode: "legacy" });
   check("预览 HTML 无内部标记", !html.includes(clean.RM_OPEN) && !html.includes(clean.RM_CLOSE));
   check("预览 HTML 含红色高亮", html.includes('<mark class="rm">') || html.includes('class="rm-block"'));
   check("预览 HTML 为英文界面", html.includes("Cleaning summary") && html.includes("Source file:") && !html.includes("清洗统计"));
@@ -619,7 +621,7 @@ async function llmProtocolTests() {
       tags: { useCrossref: false, useLlmDocType: false, useLlmBibliographic: false, fields: { keywords: true } },
       llm: { endpoint: base, modelId: "mock-model", apiKey: "", temperature: 0.2, maxTokens: 512, timeoutMs: 10000, tasks: { keywords: true, documentType: false, subject: false, bibliographic: false } },
     });
-    const cleaned = clean.cleanMarkdown(META_BOOK, {});
+    const cleaned = legacyClean(META_BOOK, {});
     const kb = await meta.buildBookMetadata({ md: META_BOOK, cleanResult: cleaned, filePath: "/tmp/A Textbook of Climate Physics.md", settings, log: () => {} });
     check("mock 关键词任务完整链路", kb.keywords.source === "llm" && kb.keywords.keywords.length === 4, JSON.stringify(kb.keywords));
     check("mock 关键词使用实际文档提示词", kb.keywords.prompt && kb.keywords.prompt.user.includes("A Textbook of Climate Physics"), kb.keywords.prompt && kb.keywords.prompt.user.slice(0, 200));
@@ -635,7 +637,13 @@ async function llmProtocolTests() {
 // 真实 MinerU 教材样例
 // ---------------------------------------------------------------------------
 
-const REAL_SAMPLE = process.env.MD_CLEAN_FACTUAL_SAMPLE || "/Users/xsc/d/try/Peixoto-and-Oort__Physics of Climate.md";
+const REAL_SAMPLE =
+  process.env.MD_CLEAN_FACTUAL_SAMPLE ||
+  [
+    "/Users/xsc/d/try/Peixoto-and-Oort__Physics of Climate/Peixoto-and-Oort__Physics of Climate.md",
+    "/Users/xsc/d/try/Peixoto-and-Oort__Physics of Climate.md",
+  ].find((p) => fs.existsSync(p)) ||
+  "/Users/xsc/d/try/Peixoto-and-Oort__Physics of Climate/Peixoto-and-Oort__Physics of Climate.md";
 
 async function realTests() {
   if (!fs.existsSync(REAL_SAMPLE)) {
@@ -644,7 +652,7 @@ async function realTests() {
   }
   console.log("\n== 真实教材样例：Peixoto & Oort, Physics of Climate ==");
   const md = fs.readFileSync(REAL_SAMPLE, "utf8");
-  const r = clean.cleanMarkdown(md, {});
+  const r = legacyClean(md, {});
   const t = r.text;
   const s = r.stats;
 
@@ -698,7 +706,7 @@ async function realTests() {
     return !/\(\s*\)/.test(masked) && !/\[\s*\]/.test(masked);
   })());
   check("标注模式无损", (() => {
-    const a = clean.annotateMarkdown(md, {});
+    const a = clean.annotateMarkdown(md, { mode: "legacy" });
     const stripped = a.text.split(clean.RM_OPEN).join("").split(clean.RM_CLOSE).join("");
     return stripped === md;
   })());
@@ -735,8 +743,8 @@ async function realTests() {
   check("标签 JSON：章节完整", Array.isArray(payload.chapters) && payload.chapters.length === 19);
 
   // 高亮预览（真实文件）
-  const ann = clean.annotateMarkdown(md, {});
-  const html = preview.renderPreviewHtml({ annotated: ann.text, title: r.title, stats: ann.stats, sourcePath: REAL_SAMPLE, previewPath: "/tmp/preview.html" });
+  const ann = clean.annotateMarkdown(md, { mode: "legacy" });
+  const html = preview.renderPreviewHtml({ annotated: ann.text, title: r.title, stats: ann.stats, sourcePath: REAL_SAMPLE, previewPath: "/tmp/preview.html", mode: "legacy" });
   check("真实预览：无内部标记", !html.includes(clean.RM_OPEN) && !html.includes(clean.RM_CLOSE));
   check("真实预览：含高亮", html.includes('<mark class="rm">') || html.includes('class="rm-block"'));
   check("真实预览：英文界面", html.includes("Cleaning summary") && html.includes("Red highlight"));
@@ -747,14 +755,115 @@ async function realTests() {
   console.log("  清洗结果已写入 scripts/selftest-real-output.md（可人工检查）");
 }
 
+
+// ---------------------------------------------------------------------------
+// 保守格式化（默认模式）
+// ---------------------------------------------------------------------------
+
+function conservativeTests() {
+  console.log("\n== 保守格式化（conservative，默认模式） ==");
+  const fmt = require("../server/format");
+  const { validatePreservation } = require("../server/validate");
+  const changesMod = require("../server/changes");
+
+  // A. 段落重建（断词跨行）
+  const A = "The atmosphere is a thermo-\ndynamic system that interacts\nwith the ocean.";
+  const a = fmt.formatMarkdown(A);
+  check(
+    "A 段落重建：断行合并为自然段",
+    a.text.trim() === "The atmosphere is a thermodynamic system that interacts with the ocean.",
+    a.text
+  );
+
+  // B. 合法复合词
+  const B = "The large-\nscale circulation affects air-sea interactions.";
+  const b = fmt.formatMarkdown(B);
+  check("B 复合词：large-scale / air-sea 保留连字符", b.text.includes("large-scale") && b.text.includes("air-sea"), b.text);
+  check("B 断行合并为一段", b.text.trim() === "The large-scale circulation affects air-sea interactions.", b.text);
+
+  // C. 独立段落不被合并
+  const C = "The first paragraph describes the atmosphere.\n\nThe second paragraph describes the ocean.";
+  const c = fmt.formatMarkdown(C);
+  check("C 两个独立段落不合并", c.text.trim().split(/\n\s*\n/).length === 2, c.text);
+
+  // D. 纯文本大纲的标题层级
+  const D = "1. INTRODUCTION\n\n1.1 Background\n\n2. THE CLIMATE SYSTEM\n\n2.1 Components";
+  const d = fmt.formatMarkdown(D);
+  check(
+    "D 标题层级：章 H1 / 节 H2",
+    /^# 1\. INTRODUCTION$/m.test(d.text) &&
+      /^## 1\.1 Background$/m.test(d.text) &&
+      /^# 2\. THE CLIMATE SYSTEM$/m.test(d.text) &&
+      /^## 2\.1 Components$/m.test(d.text),
+    d.text
+  );
+
+  // E. 公式保真
+  const E = "The equation is given by\n\n$$\n\\frac{\\partial T}{\\partial t} = -u\\frac{\\partial T}{\\partial x}.\n\\tag{3.1}\n$$\n\nwhere $T$ denotes temperature.";
+  const e = fmt.formatMarkdown(E);
+  check("E 公式：LaTeX 命令与 \\tag 逐字保留", e.text.includes("\\frac{\\partial T}{\\partial t}") && e.text.includes("\\tag{3.1}") && e.text.includes("$T$"));
+  check("E 行间公式独立成块", /\n\n\$\$\n/.test(e.text) && /\n\$\$\n\n/.test(e.text), e.text);
+
+  // F. 表格
+  const F = "| a | b |\n| --- | --- |\n| 1 | 2 |\n";
+  check("F 表格：行列与内容不变", fmt.formatMarkdown(F).text.trim() === F.trim());
+
+  // G. 列表
+  const G = "1. First\n2. Second\n   - nested\n";
+  check("G 列表：条目/顺序/缩进不变", fmt.formatMarkdown(G).text.trim() === G.trim());
+
+  // H/I. 真实教材
+  if (fs.existsSync(REAL_SAMPLE)) {
+    const md = fs.readFileSync(REAL_SAMPLE, "utf8");
+    const r = clean.cleanMarkdown(md, { mode: "conservative" });
+    const v = r.validation;
+    check("H 真实文档：保真校验通过（零词元丢失）", v.ok, JSON.stringify({ missing: v.missingTokens, structural: v.structural }));
+    check(
+      "H 真实文档：公式 / 表格 / OCR 块全部保留",
+      v.structuralAfter.displayMathBlocks === v.structuralBefore.displayMathBlocks &&
+        v.structuralAfter.htmlTables >= v.structuralBefore.htmlTables &&
+        v.structuralAfter.detailsBlocks === v.structuralBefore.detailsBlocks
+    );
+    check("H 真实文档：目录 / 索引 / 前置内容未被删除", /## 1\. Introduction 1/.test(r.text) && /Name Index/.test(r.text) && /Subject Index/.test(r.text));
+    check("H 真实文档：字符数不减少", r.text.length >= md.length, `${md.length} -> ${r.text.length}`);
+    check("H 真实文档：断词修复可复现", r.stats.hyphenRepairs === 1 && /Traditionally, the most important/.test(r.text));
+
+    const again = clean.cleanMarkdown(r.text, { mode: "conservative" });
+    check("I 幂等：二次清洗文本完全一致", again.text === r.text);
+    check("I 幂等：二次清洗无新变更", again.changes.length === 0, `${again.changes.length} changes`);
+
+    // 变更报告
+    const report = changesMod.renderChangeReport({
+      sourcePath: REAL_SAMPLE,
+      title: r.title,
+      stats: r.blockStats || {},
+      validation: r.validation,
+      changes: r.changes,
+    });
+    const summary = changesMod.summarizeChanges(r.changes);
+    check("变更报告：Markdown 可生成且含保真结论", report.includes("保真校验") && report.includes("通过"));
+    check("变更报告：分类计数与记录一致", summary.hyphenation_repair === r.stats.hyphenRepairs && summary.heading_normalization === r.stats.headingLevelsFixed);
+
+    // 校验器自身：人为删除内容必须被发现
+    const broken = r.text.replace("thermodynamical", "dynamic");
+    const badReport = validatePreservation(md, broken, []);
+    check("校验器：内容被改动时判定失败", badReport.ok === false && badReport.missingCount > 0);
+  } else {
+    console.log("  - 真实样例不存在，跳过 H/I（可用 MD_CLEAN_FACTUAL_SAMPLE 指定）");
+    skipped += 2;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // 主流程
 // ---------------------------------------------------------------------------
 
 (async () => {
+  check("默认模式：保守格式化", clean.DEFAULT_OPTIONS.mode === "conservative");
   check("默认清洗选项：保留表格 / 图注 / 参考文献", clean.DEFAULT_OPTIONS.removeTables === false && clean.DEFAULT_OPTIONS.keepFigureCaptions === true && clean.DEFAULT_OPTIONS.referenceMode === "preserve");
   check("默认清洗选项：移除目录 / 索引 / 封底", clean.DEFAULT_OPTIONS.removeTableOfContents === true && clean.DEFAULT_OPTIONS.removeIndexes === true && clean.DEFAULT_OPTIONS.removeBackCover === true);
   outputContractTests();
+  conservativeTests();
   promptTests();
   previewTests();
   await metadataTests();

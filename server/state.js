@@ -79,6 +79,9 @@ const DEFAULT_TAG_FIELDS = {
 
 /** 清洗选项默认值：以“保留科学内容”为先，只移除提取伪影与出版包装 */
 const DEFAULT_OPTIONS = {
+  // 清洗模式：conservative = 只修排版、不删内容（默认）；legacy = 旧版深度清洗
+  mode: "conservative",
+
   // 前置/后置内容
   removeTableOfContents: true, // 目录是结构信息：用于恢复章节编号，本身不进入正文
   removeCopyright: true, // 版权页、出版信息、ISBN 行等（元数据另行提取）
@@ -163,6 +166,7 @@ function mergeInto(base, incoming) {
 function sanitizeOptions(incoming) {
   const out = mergeInto({ ...DEFAULT_OPTIONS }, incoming);
   if (!["preserve", "remove", "normalize"].includes(out.referenceMode)) out.referenceMode = "preserve";
+  if (!["conservative", "legacy"].includes(out.mode)) out.mode = "conservative";
   return out;
 }
 

@@ -242,8 +242,22 @@ function renderBody(lines, ctx) {
 }
 
 /** 统计摘要（英文：预览文件属于输出产物） */
-function statsSummary(stats) {
+function statsSummary(stats, conservative) {
   if (!stats) return "";
+  if (conservative) {
+    const parts = [
+      ["Paragraphs rebuilt", stats.paragraphMerges],
+      ["Hyphen repairs", stats.hyphenRepairs],
+      ["Heading levels fixed", stats.headingLevelsFixed],
+      ["Equations preserved", stats.mathBlocks],
+      ["Tables preserved", stats.tables],
+      ["Figure OCR blocks preserved", stats.detailBlocks],
+      ["Images preserved", stats.images],
+      ["Chapters", stats.chapterCount],
+    ].filter(([, n]) => n !== "" && n !== 0 && n !== undefined);
+    const v = stats.validationOk === false ? " · Preservation check FAILED" : " · Preservation check passed";
+    return (parts.map(([k, n]) => `${k} ${n}`).join(" · ") || "No formatting changes needed") + v;
+  }
   const parts = [
     ["TOC", stats.tocRemoved ? stats.tocEntries + " entries removed" : ""],
     ["Index sections", stats.indexSections],
@@ -273,13 +287,17 @@ function statsSummary(stats) {
   return parts.map(([k, n]) => `${k} ${n}`).join(" · ") || "Nothing removed";
 }
 
-function renderPreviewHtml({ annotated, title, stats, sourcePath, previewPath }) {
+function renderPreviewHtml({ annotated, title, stats, sourcePath, previewPath, mode }) {
+  const conservative = mode !== "legacy";
+  const legend = conservative
+    ? "Conservative mode: no content is removed. This preview shows the formatted output (paragraphs rebuilt, headings levelled, spacing normalised). See the -changes.md report for the exact before/after list."
+    : "Red highlight = content that will be removed (TOC, indexes, back cover, images, OCR blocks, duplicate page overlaps, …). For review only — it does not affect the -processed.md output.";
   const ctx = {
     baseDir: sourcePath ? path.dirname(String(sourcePath)) : null,
     previewDir: previewPath ? path.dirname(String(previewPath)) : null,
   };
   const body = renderBody(toLines(tokenize(annotated)), ctx);
-  const summary = statsSummary(stats);
+  const summary = statsSummary(stats, conservative);
   const escTitle = escapeHtml(title || "(no title extracted)");
   const escSrc = escapeHtml(sourcePath || "");
   return `<!DOCTYPE html>
@@ -321,8 +339,8 @@ function renderPreviewHtml({ annotated, title, stats, sourcePath, previewPath })
 <div class="pv-header">
   <h1>${escTitle}</h1>
   <div class="pv-meta">Source file: ${escSrc}</div>
-  <div class="pv-stats">Cleaning summary: ${escapeHtml(summary)}</div>
-  <span class="pv-legend">Red highlight = content that will be removed (TOC, indexes, back cover, images, OCR blocks, duplicate page overlaps, …). For review only — it does not affect the -processed.md output.</span>
+  <div class="pv-stats">${conservative ? "Formatting summary" : "Cleaning summary"}: ${escapeHtml(summary)}</div>
+  <span class="pv-legend">${legend}</span>
 </div>
 ${body}
 </body>

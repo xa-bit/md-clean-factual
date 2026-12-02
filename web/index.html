@@ -65,6 +65,19 @@
     <section class="card">
       <h2><span class="sec-badge">C</span><span data-i18n="clean_title">清洗选项（教材 / 专著适配）</span></h2>
 
+      <h3 class="group-title" data-i18n="group_mode">0. 清洗模式</h3>
+      <div class="settings-grid">
+        <label class="field">
+          <span data-i18n="clean_mode_label">清洗模式</span>
+          <select id="clean-mode" class="browser-select">
+            <option value="conservative" data-i18n="clean_mode_conservative">保守格式化（默认：只修排版，不删内容）</option>
+            <option value="legacy" data-i18n="clean_mode_legacy">深度清洗（旧版：移除目录 / 索引 / 图片 / OCR 块）</option>
+          </select>
+        </label>
+      </div>
+      <p class="hint" data-i18n-html="clean_mode_hint">保守模式：段落重建、断词修复、标题层级与空白规范化，并输出 <code>-changes.md</code> 变更报告；公式、表格、图注、目录、索引、前置/后置内容全部保留。下面的选项只对“深度清洗”生效。</p>
+
+      <div id="legacy-options">
       <h3 class="group-title" data-i18n="group_front">1. 前置 / 后置内容</h3>
       <div class="check-grid">
         <label class="checkbox-field"><input type="checkbox" id="opt-removeTableOfContents" /><span data-i18n="opt_removeTableOfContents">移除目录（目录用于恢复章编号，不进入正文）</span></label>
@@ -116,6 +129,7 @@
       <div class="check-grid">
         <label class="checkbox-field"><input type="checkbox" id="opt-removeWatermarks" /><span data-i18n="opt_removeWatermarks">移除 DRAFT / PROOF / 页码等水印行</span></label>
         <label class="checkbox-field"><input type="checkbox" id="opt-removePublisherJunk" /><span data-i18n="opt_removePublisherJunk">移除 DOI / ISSN / 收稿日期 / 版权页脚等出版杂项</span></label>
+      </div>
       </div>
     </section>
 

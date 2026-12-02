@@ -21,6 +21,8 @@
 const structure = require("./structure");
 const citations = require("./citations");
 const { DEFAULT_OPTIONS } = require("./state");
+const { formatMarkdown } = require("./format");
+const { validatePreservation } = require("./validate");
 const { maskInlineMath, tidyLine } = require("./textutil");
 
 /** 高亮标注模式的删除标记（内部字符，不会出现在正常文本中） */
@@ -1073,7 +1075,51 @@ function extractTitleFromLines(lines) {
  * 清洗 Markdown 文本。
  * @returns {{text: string, title: string, stats: object, analysis: object}}
  */
+function cleanMode(options) {
+  return options && options.mode === "legacy" ? "legacy" : "conservative";
+}
+
+/**
+ * 保守格式化：只修排版，不删内容（默认模式）。
+ * 返回结构与 processMarkdown 对齐，附带 changes / validation 供变更报告使用。
+ */
+function conservativeClean(md, options) {
+  const fmt = formatMarkdown(md, options || {});
+  const validation = validatePreservation(md, fmt.text, fmt.changes);
+  const stats = emptyStats();
+  stats.mode = "conservative";
+  stats.headingLevelsFixed = fmt.stats.headingNormalized;
+  stats.chapterCount = countChapterHeadings(fmt.text);
+  stats.mathBlocks = fmt.stats.displayMath;
+  stats.tables = fmt.stats.tables;
+  stats.images = fmt.stats.images;
+  stats.detailBlocks = fmt.stats.detailsBlocks;
+  stats.tocRemoved = 0;
+  stats.tocEntries = 0;
+  stats.paragraphMerges = fmt.stats.paragraphMerges;
+  stats.hyphenRepairs = fmt.stats.hyphenRepairs;
+  stats.validationOk = validation.ok;
+  stats.validationMissing = validation.missingTokens.length;
+  return {
+    text: fmt.text,
+    title: fmt.title,
+    stats,
+    changes: fmt.changes,
+    validation,
+    blocks: fmt.blocks,
+    blockStats: fmt.stats,
+  };
+}
+
+/** 章级标题数（H2 且带数字编号） */
+function countChapterHeadings(text) {
+  return String(text || "")
+    .split("\n")
+    .filter((l) => /^##\s+\d{1,3}\.?\s+\S/.test(l)).length;
+}
+
 function cleanMarkdown(md, options) {
+  if (cleanMode(options) === "conservative") return conservativeClean(md, options);
   return processMarkdown(md, options, false);
 }
 
@@ -1081,6 +1127,10 @@ function cleanMarkdown(md, options) {
  * 高亮标注：不删除内容，用 RM_OPEN/RM_CLOSE 包裹本应删除的片段（保留原始排版）。
  */
 function annotateMarkdown(md, options) {
+  if (cleanMode(options) === "conservative") {
+    const r = conservativeClean(md, options);
+    return { text: r.text, title: r.title, stats: r.stats, changes: r.changes, validation: r.validation };
+  }
   return processMarkdown(md, options, true);
 }
 
@@ -1090,6 +1140,7 @@ module.exports = {
   RM_CLOSE,
   cleanMarkdown,
   annotateMarkdown,
+  conservativeClean,
   emptyStats,
   htmlTableToMd,
   renderCaptionSections,

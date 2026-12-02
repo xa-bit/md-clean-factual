@@ -10,13 +10,23 @@
 
 `md-clean-factual` 是 [`md-clean`](../md-clean) 的独立姊妹项目，面向**教材、学术专著、科学图书与书章**（而不是期刊论文）。它复用 `md-clean` 的零依赖 Node Web 架构、浏览器界面、KaTeX 高亮预览与自测基础设施，但把清洗逻辑、结构识别、元数据与标签 schema 重新设计为“事实型科学图书”版本。
 
-核心原则：**优先保留科学信息，其次才是“干净”。** 只移除 MinerU 提取伪影与出版包装；章节、公式、定义、表格、数值、图注、例题/习题、术语表、参考文献默认全部保留。
+核心原则：**优先保留科学信息，其次才是“干净”。** 默认模式（`conservative`）只修排版、不删内容：
+段落重建、断词连字符修复、标题层级与空白规范化，并输出逐条可核查的变更报告。
+旧版的深度清洗（移除目录 / 索引 / 封底 / 图片 / OCR 块）保留为 `legacy` 模式，仅用于对照或特殊需求。
+
+保守模式的硬性边界：**不删除任何块、不改写句子、不动公式内容、不重排表格**；
+章节、公式、定义、表格、数值、图注、例题/习题、术语表、参考文献、目录、索引全部保留。
+每次运行都会做词元级保真校验（内容有丢失即 `FAILED`），并保证幂等（`clean(clean(x)) === clean(x)`）。
 
 启动（默认端口 **3213**，与 `md-clean` 的 3212 不冲突）：
 
 ```bash
 npm start        # http://localhost:3213
 npm test         # 合成用例 + 真实教材样例（Physics of Climate）
+
+# 命令行（不启动 Web 服务）
+node scripts/run-file.js "/path/to/book.md" --out /tmp/out          # 保守模式（默认）
+node scripts/run-file.js "/path/to/book.md" --out /tmp/out --legacy # 旧深度清洗
 ```
 
 零依赖：不需要 `npm install`。原始 `md-clean` 未被修改，可同时运行。
@@ -41,14 +51,34 @@ npm test         # 合成用例 + 真实教材样例（Physics of Climate）
 ```text
 <输出目录>/
 └── Physics of Climate-cleaned/
-    ├── Physics of Climate-processed.md
-    ├── Physics of Climate-tags.json
-    └── Physics of Climate-preview.html
+    ├── Physics of Climate-processed.md      # 格式化结果（保守模式：内容零删除）
+    ├── Physics of Climate-changes.md       # 变更报告（逐条前后对比 + 保真结论）
+    ├── Physics of Climate-changes.json     # 变更记录（机器可读）
+    ├── Physics of Climate-tags.json        # 图书元数据 / 标签
+    └── Physics of Climate-preview.html     # 预览（KaTeX）
 ```
+
+变更记录的分类：`whitespace_normalization` / `paragraph_merge` / `hyphenation_repair` /
+`heading_normalization` / `list_formatting` / `table_formatting` / `math_spacing`；
+每条含原文、结果、分类与源行号（`automatic: true` 表示确定性规则，未经人工复核）。
 
 “仅标签文件”模式只写 `-tags.json`（仍在内存中执行确定性清洗以提取章节与统计）。已存在的输出默认不覆盖；服务端返回 409 与已存在文件列表，界面确认后才覆盖。
 
 ### 3. 教材清洗管线
+
+**保守模式（默认）** 的管线（`server/blocks.js` → `server/format.js` → `server/validate.js`）：
+
+```text
+块级解析（标题 / 段落 / 公式 / 表格 / 列表 / 引用 / 代码 / HTML / 图片 / 分隔线）
+  → 空白规范化（换行、行尾空格、块间空行、文件末尾单换行）
+  → 段落重建（块内折行 + 跨空行断词 / 逗号续句）
+  → 断词连字符修复（保守判定，疑似复合词保留连字符）
+  → 标题层级按编号深度归一（书名 H1 / 章 H2 / 节 H3 / 小节 H4）
+  → 保真校验（词元多重集 + 结构计数）
+  → 变更报告（-changes.md / -changes.json）
+```
+
+**旧深度清洗（`legacy` 模式）** 的管线（仅用于对照）：
 
 管线顺序（确定性解析优先，全部可独立测试）：
 
@@ -75,7 +105,8 @@ npm test         # 合成用例 + 真实教材样例（Physics of Climate）
 
 | 选项 | 默认 | 说明 |
 |---|---|---|
-| `removeTableOfContents` | 开 | 移除目录（用于结构识别） |
+| `mode` | `conservative` | 清洗模式：`conservative`（只修排版，默认）/ `legacy`（旧深度清洗） |
+| `removeTableOfContents` | 开 | 移除目录（用于结构识别；**仅 legacy**） |
 | `removeCopyright` | 开 | 版权页 / ISBN / 出版社行（元数据另行提取） |
 | `removeIndexes` | 开 | Name Index / Subject Index |
 | `removeBackCover` | 开 | 封底简介 / 作者简介 |
@@ -227,6 +258,10 @@ Startup (default port **3213**, alongside md-clean's 3212):
 ```bash
 npm start        # http://localhost:3213
 npm test         # synthetic cases + the real Physics of Climate sample
+
+# CLI (no web server)
+node scripts/run-file.js "/path/to/book.md" --out /tmp/out          # conservative (default)
+node scripts/run-file.js "/path/to/book.md" --out /tmp/out --legacy # legacy deep clean
 ```
 
 No dependencies and no `npm install`. The original `md-clean` is untouched and still runs independently.
@@ -251,10 +286,17 @@ Output naming (the downloader prefix `Author__` is stripped):
 ```text
 <output-dir>/
 └── Physics of Climate-cleaned/
-    ├── Physics of Climate-processed.md
-    ├── Physics of Climate-tags.json
-    └── Physics of Climate-preview.html
+    ├── Physics of Climate-processed.md      # formatted markdown (nothing removed in conservative mode)
+    ├── Physics of Climate-changes.md       # change report (before/after + preservation verdict)
+    ├── Physics of Climate-changes.json     # machine-readable change log
+    ├── Physics of Climate-tags.json        # book metadata / tags
+    └── Physics of Climate-preview.html     # preview (KaTeX)
 ```
+
+Change categories: `whitespace_normalization` / `paragraph_merge` / `hyphenation_repair` /
+`heading_normalization` / `list_formatting` / `table_formatting` / `math_spacing`;
+each record carries the original text, the result, the category and the source line
+(`automatic: true` means a deterministic rule, not a human review).
 
 Tags-only mode writes just `-tags.json` (deterministic cleaning still runs in memory for chapters/statistics). Existing outputs are never overwritten silently: the server returns 409 with the existing file list and the UI asks for confirmation.
 

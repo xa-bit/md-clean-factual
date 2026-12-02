@@ -118,6 +118,13 @@ body {
   margin-top: 8px;
 }
 
+/* 保守模式下，旧版“删除类”选项整组置灰（不隐藏，便于用户知情） */
+#legacy-options.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+  user-select: none;
+}
+
 .hint code,
 .notice code {
   background: var(--bg);

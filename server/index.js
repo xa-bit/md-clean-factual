@@ -18,6 +18,7 @@ const os = require("os");
 const { execFile } = require("child_process");
 
 const clean = require("./clean");
+const { renderChangeReport, changesToJson } = require("./changes");
 const structure = require("./structure");
 const meta = require("./meta");
 const preview = require("./preview");
@@ -32,6 +33,8 @@ const INBOX_DIR = path.join(__dirname, "inbox");
 
 const CLEAN_DIR_SUFFIX = "-cleaned";
 const PROCESSED_SUFFIX = "-processed.md";
+const CHANGES_MD_SUFFIX = "-changes.md";
+const CHANGES_JSON_SUFFIX = "-changes.json";
 const TAGS_SUFFIX = "-tags.json";
 const PREVIEW_SUFFIX = "-preview.html";
 const MAX_BODY = 64 * 1024 * 1024;
@@ -142,6 +145,8 @@ function outputPaths(outputDir, stem) {
     processed: path.join(dir, stem + PROCESSED_SUFFIX),
     tags: path.join(dir, stem + TAGS_SUFFIX),
     preview: path.join(dir, stem + PREVIEW_SUFFIX),
+    changesMd: path.join(dir, stem + CHANGES_MD_SUFFIX),
+    changesJson: path.join(dir, stem + CHANGES_JSON_SUFFIX),
   };
 }
 
@@ -400,18 +405,37 @@ async function runJob(job, input) {
   job.progress = { stage: "cleaning", percent: 15 };
   const cleaned = clean.cleanMarkdown(md, settings.options);
   const s = cleaned.stats;
-  jobLog(
-    job,
-    `Cleaned to ${cleaned.text.length.toLocaleString()} chars; chapters ${s.chapterCount}, headings fixed ${s.headingLevelsFixed}, chapter numbers restored ${s.chapterNumbersRestored}, chapters inserted ${s.chaptersInserted}`
-  );
-  jobLog(
-    job,
-    `Removed: TOC ${s.tocRemoved ? s.tocEntries + " entries" : "0"}, index sections ${s.indexSections}, back cover ${s.backCoverRemoved}, images ${s.images}, figure OCR blocks ${s.detailBlocks}, duplicate blocks ${s.duplicateBlocks}, watermarks ${s.watermarkLines}`
-  );
-  jobLog(
-    job,
-    `Kept: figure captions ${s.captionsKept}, table captions ${s.tableCaptionsKept}, tables converted ${s.tablesConverted}, reference sections ${s.referenceSections} (${s.referenceEntries} entries), equations protected ${s.mathBlocks}`
-  );
+  if (s.mode === "conservative") {
+    jobLog(
+      job,
+      `Cleaned to ${cleaned.text.length.toLocaleString()} chars (conservative formatting: no content removed); paragraphs merged ${s.paragraphMerges}, hyphen repairs ${s.hyphenRepairs}, headings levelled ${s.headingLevelsFixed}`
+    );
+    jobLog(
+      job,
+      `Preserved: equations ${s.mathBlocks}, tables ${s.tables}, figure OCR blocks ${s.detailBlocks}, images ${s.images}, chapters ${s.chapterCount}`
+    );
+    if (cleaned.validation) {
+      jobLog(
+        job,
+        cleaned.validation.ok
+          ? `Preservation check: PASSED (${cleaned.validation.tokensBefore} word tokens, 0 lost)`
+          : `Preservation check: FAILED (${cleaned.validation.missingCount} lost token types)`
+      );
+    }
+  } else {
+    jobLog(
+      job,
+      `Cleaned to ${cleaned.text.length.toLocaleString()} chars; chapters ${s.chapterCount}, headings fixed ${s.headingLevelsFixed}, chapter numbers restored ${s.chapterNumbersRestored}, chapters inserted ${s.chaptersInserted}`
+    );
+    jobLog(
+      job,
+      `Removed: TOC ${s.tocRemoved ? s.tocEntries + " entries" : "0"}, index sections ${s.indexSections}, back cover ${s.backCoverRemoved}, images ${s.images}, figure OCR blocks ${s.detailBlocks}, duplicate blocks ${s.duplicateBlocks}, watermarks ${s.watermarkLines}`
+    );
+    jobLog(
+      job,
+      `Kept: figure captions ${s.captionsKept}, table captions ${s.tableCaptionsKept}, tables converted ${s.tablesConverted}, reference sections ${s.referenceSections} (${s.referenceEntries} entries), equations protected ${s.mathBlocks}`
+    );
+  }
 
   let processedPath = null;
   let previewPath = null;
@@ -432,12 +456,43 @@ async function runJob(job, input) {
         stats: cleaned.stats,
         sourcePath: mdPath,
         previewPath,
+        mode: cleaned.stats && cleaned.stats.mode === "conservative" ? "conservative" : "legacy",
       }),
       "utf8"
     );
     jobLog(job, `Highlight preview: ${previewPath}`);
     job.files.processed = processedPath;
     job.files.preview = previewPath;
+
+    // 保守模式：写出变更报告（Markdown + JSON）并附在任务产物里
+    if (s.mode === "conservative" && cleaned.changes && cleaned.validation) {
+      const reportMd = renderChangeReport({
+        sourcePath: mdPath,
+        title: cleaned.title,
+        stats: cleaned.blockStats || {},
+        validation: cleaned.validation,
+        changes: cleaned.changes,
+      });
+      fs.writeFileSync(paths.changesMd, reportMd, "utf8");
+      fs.writeFileSync(
+        paths.changesJson,
+        JSON.stringify(
+          changesToJson({
+            sourcePath: mdPath,
+            title: cleaned.title,
+            stats: cleaned.blockStats || {},
+            validation: cleaned.validation,
+            changes: cleaned.changes,
+          }),
+          null,
+          2
+        ) + "\n",
+        "utf8"
+      );
+      job.files.changes = paths.changesMd;
+      job.files.changesJson = paths.changesJson;
+      jobLog(job, `Change report: ${paths.changesMd} (${cleaned.changes.length} changes)`);
+    }
   } else {
     jobLog(job, "Tags-only mode: skipping processed Markdown and preview output");
   }
@@ -656,6 +711,8 @@ async function handleApi(req, res, pathname, body) {
       processed: fs.existsSync(paths.processed),
       tags: fs.existsSync(paths.tags),
       preview: fs.existsSync(paths.preview),
+      changesMd: fs.existsSync(paths.changesMd),
+      changesJson: fs.existsSync(paths.changesJson),
     };
     return sendJson(res, 200, { ok: true, dir, stem, paths, existing, willCreate: !!writable.willCreate, defaulted: !String(body.dir || "").trim() });
   }
@@ -759,9 +816,15 @@ async function handleApi(req, res, pathname, body) {
       const paths = outputPaths(outDir, stem);
       const anyTagFields = TAG_FIELDS.some((k) => settings.tags.fields[k]);
       const wantTags = settings.tags.enabled && anyTagFields;
+      const conservative = !settings.options || settings.options.mode !== "legacy";
       const required = settings.tagsOnly
         ? (wantTags ? [paths.tags] : [])
-        : [paths.processed, paths.preview, ...(wantTags ? [paths.tags] : [])];
+        : [
+            paths.processed,
+            paths.preview,
+            ...(conservative ? [paths.changesMd, paths.changesJson] : []),
+            ...(wantTags ? [paths.tags] : []),
+          ];
       const existing = required.filter((p) => fs.existsSync(p));
       if (existing.length && !settings.overwrite) {
         return sendJson(res, 409, {
